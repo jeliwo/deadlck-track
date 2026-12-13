@@ -7,6 +7,7 @@
   <link href="https://fonts.googleapis.com" rel="preconnect"/>
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Big+Shoulders+Display:wght@700;800&display=swap" rel="stylesheet"/>
   <link href="style.css" rel="stylesheet"/>
+  <link href="img/Deadlock_Logo.png" rel="icon" type="image/png"/>
  </head>
  <body>
   <aside class="sidebar" id="sidebar"></aside>
@@ -17,23 +18,12 @@
 
     <!-- logged OUT -->
     <div class="panel auth-card" id="logged-out">
-     <div class="tabs">
-      <button class="tab active" data-mode="login" type="button">Log in</button>
-      <button class="tab" data-mode="register" type="button">Register</button>
+     <p class="note">Log in or create an account. Your favorites and builds are saved to it.</p>
+     <p class="form-error" id="auth-error" role="alert"></p>
+     <div class="auth-actions">
+      <button class="btn ghost" id="signup-btn" type="button">Register</button>
+      <button class="btn" id="login-btn" type="button">Log in</button>
      </div>
-     <form id="auth-form" novalidate>
-      <label data-only="register">Username
-       <input name="username" autocomplete="username" minlength="3" maxlength="20" placeholder="3-20 letters, numbers or _">
-      </label>
-      <label>Email
-       <input name="email" type="email" autocomplete="email" placeholder="you@example.com">
-      </label>
-      <label>Password
-       <input name="password" type="password" autocomplete="current-password" placeholder="At least 8 characters">
-      </label>
-      <p class="form-error" id="auth-error" role="alert"></p>
-      <button class="btn" id="auth-submit">Log in</button>
-     </form>
     </div>
 
     <!-- logged IN -->
@@ -49,6 +39,7 @@
     </div>
    </div>
   </main>
+  <script src="https://cdn.auth0.com/js/auth0-spa-js/2.1/auth0-spa-js.production.js"></script>
   <script src="main.js"></script>
   <script src="login.js"></script>
  </body>

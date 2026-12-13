@@ -1,27 +1,58 @@
 /* shared: login state, sidebar, home search, item tooltip */
+/* ===== Auth0 settings: paste your values from the Auth0 dashboard ===== */
+const AUTH0 = {
+  domain:   'dev-fzxkvdf62o0d8n5j.us.auth0.com',          // Applications > your app > Settings > Domain (no https://)
+  clientId: 'CetrTDyN6b1n4F8Ll2iRllDvG2e7p6IE',                    // same page
+  audience: 'https://deadlock-tracker/api'       // the Identifier you gave your API in Auth0
+};
+
+/* Login state. Every page must wait for `await Auth.ready` before reading Auth.token / Auth.user.
+   Auth.token = Auth0 access token (or null), Auth.user = { username, email, accountId, ... } or null */
 const Auth = {
-  get token() { return localStorage.getItem('dl_token'); },
-  get user() { try { return JSON.parse(localStorage.getItem('dl_user')); } catch { return null; } },
-  set(token, user) { localStorage.setItem('dl_token', token); localStorage.setItem('dl_user', JSON.stringify(user)); },
-  setUser(user) { localStorage.setItem('dl_user', JSON.stringify(user)); },
-  clear() { localStorage.removeItem('dl_token'); localStorage.removeItem('dl_user'); },
-  /* fetch against the Express server, adds the login token, throws Error(message) on failure */
-  async api(path, { method = 'GET', body } = {}) {
+  client: null, token: null, user: null,
+  setUser(u) { Auth.user = { ...Auth.user, ...u }; },
+  login(next) { return Auth.client.loginWithRedirect({ appState: { next: next || 'index.html' }, authorizationParams: { screen_hint: 'login' } }); },
+  signup(next) { return Auth.client.loginWithRedirect({ appState: { next: next || 'index.html' }, authorizationParams: { screen_hint: 'signup' } }); },
+  logout() { return Auth.client.logout({ logoutParams: { returnTo: location.origin + '/index.html' } }); },
+  /* fetch against the Express server, adds the Auth0 token, throws Error(message) on failure */
+  async api(path, opts) { await Auth.ready; return Auth._call(path, opts); },
+  async _call(path, { method = 'GET', body } = {}) {
+    let token = null;
+    if (Auth.client && Auth.token) { try { token = await Auth.client.getTokenSilently(); Auth.token = token; } catch { Auth.token = null; } }
     const res = await fetch(API_BASE + path, {
       method,
-      headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(Auth.token ? { Authorization: 'Bearer ' + Auth.token } : {}) },
+      headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
       body: body ? JSON.stringify(body) : undefined
     });
     const data = res.status === 204 ? null : await res.json().catch(() => ({}));
-    if (res.status === 401 && Auth.token) Auth.clear();            // token expired / user deleted
     if (!res.ok) throw Object.assign(new Error(data?.error || `Request failed (${res.status})`), { status: res.status, details: data?.details });
     return data;
   }
 };
+Auth.ready = (async () => {
+  try {
+    Auth.client = await auth0.createAuth0Client({
+      domain: AUTH0.domain, clientId: AUTH0.clientId, cacheLocation: 'localstorage',
+      authorizationParams: { audience: AUTH0.audience, redirect_uri: location.origin + '/login.html' }
+    });
+    /* coming back from the Auth0 login page: finish the login, then go back to where the user was */
+    if (/[?&]code=/.test(location.search) && /[?&]state=/.test(location.search)) {
+      const { appState } = await Auth.client.handleRedirectCallback();
+      const n = appState?.next || 'index.html';
+      location.replace(/^[\w-]+\.html(\?[\w=&%.-]*)?$/i.test(n) ? n : 'index.html');
+      return new Promise(() => {});                         // page is navigating away
+    }
+    if (await Auth.client.isAuthenticated()) {
+      Auth.token = await Auth.client.getTokenSilently();
+      const a0 = await Auth.client.getUser();
+      Auth.user = { username: a0.nickname || a0.name || a0.email, email: a0.email, picture: a0.picture };
+      try { Auth.setUser((await Auth._call('/api/auth/me')).user); } catch { /* server offline: still logged in */ }
+    }
+  } catch (err) { console.error('Auth0 setup failed:', err); Auth.token = null; Auth.user = null; }
+})();
 
 (function(){
   const page = location.pathname.split('/').pop() || 'index.html';
-  const me = Auth.token ? Auth.user : null;
   const svg = p => `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
   const ICONS = {
     "Characters":'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>',
@@ -33,7 +64,8 @@ const Auth = {
   document.getElementById('sidebar').innerHTML =
     '<a class="logo" href="index.html"><img class="mark" src="img/Deadlock_Logo.png" alt=""><span class="label">DEADLOCK<br>TRACKER</span></a><nav>' +
     NAV.map(([n,h]) => `<a href="${h}" class="${h===page?'active':''}">${svg(ICONS[n])}<span class="label">${n}</span></a>`).join('') +
-    `</nav><a class="account" href="login.html" id="account">${svg(ICONS.account)}<span class="label">${me ? me.username : 'Log in / register'}</span></a>`;
+    `</nav><a class="account" href="login.html" id="account">${svg(ICONS.account)}<span class="label">Account</span></a>`;
+  Auth.ready.then(() => { const l = document.querySelector('#account .label'); if (l) l.textContent = Auth.token && Auth.user ? Auth.user.username : 'Log in / register'; });
   const form = document.getElementById('search-form');
   if (form) form.onsubmit = e => {
     e.preventDefault();

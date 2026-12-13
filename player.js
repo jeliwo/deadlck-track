@@ -110,6 +110,7 @@ document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
    profile next to whoever you are viewing (GET /api/compare). Any account id can be claimed. */
 async function setupClaim(viewedId) {
   claim.onclick = cmp.onclick = null;
+  await Auth.ready;
   document.body.classList.remove('comparing');
   cmp.textContent = 'Compare with my profile';
   const lockCmp = msg => { cmp.disabled = true; cmpNote.textContent = msg; };
@@ -118,11 +119,11 @@ async function setupClaim(viewedId) {
 
   if (!Auth.token) {
     claim.textContent = 'Log in to claim'; claim.disabled = false;
-    claim.onclick = () => { location.href = 'login.html?next=' + encodeURIComponent('player.html' + location.search); };
+    claim.onclick = () => Auth.login('player.html' + location.search);
     return lockCmp('Log in and claim a profile to compare.');
   }
   try { Auth.setUser((await Auth.api('/api/auth/me')).user); }                 // fresh copy of your account
-  catch (ex) { if (ex.status === 401) return setupClaim(viewedId); }           // token expired: now logged out
+  catch (ex) { if (ex.status === 401) { Auth.token = null; return setupClaim(viewedId); } }   // token rejected: treat as logged out
   const claimed = Auth.user?.accountId ? String(Auth.user.accountId) : null;
 
   if (claimed === String(viewedId)) {
@@ -305,7 +306,8 @@ function toast(html) {
 }
 modal.addEventListener('click', async e => {
   const btn = e.target.closest('.mm-save'); if (!btn) return;
-  if (!Auth.token) { location.href = 'login.html?next=' + encodeURIComponent('player.html' + location.search); return; }
+  await Auth.ready;
+  if (!Auth.token) { Auth.login('player.html' + location.search); return; }
   const m = await getMatch(openMatchId), p = m.players.find(x => String(x.accountId) === btn.dataset.acct);
   const hero = CURRENT_HEROES[p.heroId] || `Hero ${p.heroId}`;
   const name = (prompt('Name this build:', `${hero} build`) || '').trim().slice(0, 50);

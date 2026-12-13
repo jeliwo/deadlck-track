@@ -27,7 +27,7 @@ document.addEventListener('error', e => {
 async function loadList() {
   $('list').innerHTML = '<p class="sub">Loading…</p>';
   try { builds = await Auth.api(mode === 'public' ? '/api/builds?public=1' : '/api/builds'); }
-  catch (ex) { if (ex.status === 401) return start(); $('list').innerHTML = `<p class="form-error">${esc(ex.message)}</p>`; return; }
+  catch (ex) { if (ex.status === 401) { Auth.token = null; return start(); } $('list').innerHTML = `<p class="form-error">${esc(ex.message)}</p>`; return; }
   drawList();
 }
 function drawList() {
@@ -127,6 +127,7 @@ $('save').onclick = async () => {
 
 /* ---------- start ---------- */
 async function start() {
+  await Auth.ready;
   if (!Auth.token) { $('need-login').hidden = false; $('builds-app').hidden = true; return; }
   $('need-login').hidden = true; $('builds-app').hidden = false;
   try {

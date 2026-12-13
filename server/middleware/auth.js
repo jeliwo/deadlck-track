@@ -1,22 +1,26 @@
-const jwt = require('jsonwebtoken');
+const { auth } = require('express-oauth2-jwt-bearer');
+const User = require('../models/User');
 
-const SECRET = () => {
-  if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET is not set in .env');
-  return process.env.JWT_SECRET;
-};
+// Checks the Auth0 access token ("Authorization: Bearer <token>") against your Auth0 tenant.
+// On success req.auth.payload.sub is the Auth0 user id.
+let checkJwt;
+const jwtCheck = () => checkJwt || (checkJwt = auth({
+  audience: process.env.AUTH0_AUDIENCE,
+  issuerBaseURL: `https://${process.env.AUTH0_DOMAIN}`
+}));
 
-const signToken = user => jwt.sign({ sub: String(user._id) }, SECRET(), { expiresIn: '7d' });
-
-// Reads "Authorization: Bearer <token>" and sets req.userId
+// Verifies the token, finds (or creates) the matching Mongo user, and sets req.userId.
+// Routes that used the old JWT login (favorites, builds, /me) keep working unchanged.
 function requireAuth(req, res, next) {
-  const m = /^Bearer (.+)$/.exec(req.get('Authorization') || '');
-  if (!m) return res.status(401).json({ error: 'Login required' });
-  try {
-    req.userId = jwt.verify(m[1], SECRET()).sub;
-    next();
-  } catch {
-    res.status(401).json({ error: 'Invalid or expired token' });
-  }
+  jwtCheck()(req, res, async err => {
+    if (err) return res.status(401).json({ error: 'Login required' });
+    try {
+      const sub = req.auth.payload.sub;
+      const user = await User.findOneAndUpdate({ auth0Sub: sub }, { $setOnInsert: { auth0Sub: sub } }, { upsert: true, new: true });
+      req.userId = String(user._id);
+      next();
+    } catch (e) { next(e); }
+  });
 }
 
-module.exports = { signToken, requireAuth };
+module.exports = { requireAuth };

@@ -66,9 +66,6 @@ app.get('/api/assets/heroes', async (_req, res) => {
 });
 
 /* ---------- app routes (users, favorites, builds, snapshots, compare) ---------- */
-const authLimit = require('./middleware/rateLimit')({ max: 20 });   // 20 login/register tries per 15 min per IP
-app.use('/api/auth/login', authLimit);
-app.use('/api/auth/register', authLimit);
 app.use('/api/auth',      require('./routes/auth'));
 app.use('/api/players',   require('./routes/players'));
 app.use('/api/favorites', require('./routes/favorites'));
@@ -86,7 +83,7 @@ app.get('/api/health', (_req, res) => res.json({ ok: true }));
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
 app.use(errorHandler);
 
-for (const k of ['MONGODB_URI', 'JWT_SECRET']) if (!process.env[k]) { console.error(`Missing ${k} in .env (copy .env.example to .env)`); process.exit(1); }
+for (const k of ['MONGODB_URI', 'AUTH0_DOMAIN', 'AUTH0_AUDIENCE']) if (!process.env[k]) { console.error(`Missing ${k} in .env (copy .env.example to .env)`); process.exit(1); }
 
 mongoose.connect(process.env.MONGODB_URI)
   .then(() => app.listen(process.env.PORT || 3000, () => console.log('API running on port ' + (process.env.PORT || 3000))))
