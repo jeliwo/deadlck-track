@@ -8,6 +8,7 @@
   </title>
   <link href="https://fonts.googleapis.com" rel="preconnect"/>
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Big+Shoulders+Display:wght@700;800&display=swap" rel="stylesheet"/>
+  <link href="img/Deadlock_Logo.png" rel="icon" type="image/png"/>
   <link href="style.css" rel="stylesheet"/>
  </head>
  <body>
@@ -20,8 +21,13 @@
     Characters
    </h1>
    <p class="sub">
-    Every hero in the roster.
+    Every hero in the roster. Click a hero for a quick overview.
    </p>
+   <div class="tabs">
+    <button class="tab active" data-view-btn="roster" type="button">Roster</button>
+    <button class="tab" data-view-btn="tiers" type="button">Tier list</button>
+   </div>
+   <div id="tier-list" hidden></div>
    <div class="grid heroes">
     <div class="card">
      <img src="img/Abrams_card.png" alt="Abrams" loading="lazy">
@@ -203,8 +209,11 @@
 
    </div>
   </main>
+  <dialog id="hero-dialog"></dialog>
   <script src="https://cdn.auth0.com/js/auth0-spa-js/2.1/auth0-spa-js.production.js"></script>
   <script src="main.js">
   </script>
+  <script src="heroinfo.js"></script>
+  <script src="characters.js"></script>
  </body>
 </html>

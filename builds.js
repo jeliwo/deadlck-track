@@ -26,24 +26,24 @@ document.addEventListener('error', e => {
 /* ---------- list ---------- */
 async function loadList() {
   $('list').innerHTML = '<p class="sub">Loading…</p>';
-  try { builds = await Auth.api(mode === 'public' ? '/api/builds?public=1' : '/api/builds'); }
+  try { builds = await Auth.api(mode === 'mine' ? '/api/builds' : `/api/builds?${mode}=1`); }
   catch (ex) { if (ex.status === 401) { Auth.token = null; return start(); } $('list').innerHTML = `<p class="form-error">${esc(ex.message)}</p>`; return; }
   drawList();
 }
 function drawList() {
   const h = $('hero-filter').value;
   const rows = builds.filter(b => !h || String(b.heroId) === h);
-  if (!rows.length) { $('list').innerHTML = `<p class="sub">${mode === 'mine' ? 'No builds yet. Press “+ New build” to make your first one.' : 'No public builds yet.'}</p>`; return; }
+  if (!rows.length) { $('list').innerHTML = `<p class="sub">${h ? 'No builds for this hero here.' : mode === 'mine' ? 'No builds yet. Press “+ New build” to make your first one.' : mode === 'favorites' ? 'No favorite builds yet. Press “☆ Favorite” on any build to keep it here.' : 'No public builds yet.'}</p>`; return; }
   $('list').innerHTML = rows.map(b => {
     const hero = heroName[b.heroId] || `Hero ${b.heroId}`;
     const slots = Array.from({ length: 12 }, (_, i) => b.items[i] ? tile(b.items[i].itemId) : '<span class="it empty"></span>').join('');
     const mine = mode === 'mine' || b.mine;
     return `<article class="bcard" data-id="${b._id}">
       <div class="bc-hero"><img class="b-hero" src="${cardSrc(hero)}" alt="${esc(hero)}" loading="lazy"></div>
-      <div class="bc-info"><h3>${esc(b.name)}</h3><small>${esc(hero)}${mode === 'public' ? ` · by ${esc(b.author)}` : ''}</small>
+      <div class="bc-info"><h3>${esc(b.name)}</h3><small>${esc(hero)}${mode !== 'mine' && !b.mine ? ` · by ${esc(b.author)}` : ''}</small>
         <span class="badge ${b.isPublic ? 'pub' : ''}">${b.isPublic ? 'Public' : 'Private'}</span></div>
       <div class="bc-items">${slots}</div>
-      <div class="bc-actions">${mine
+      <div class="bc-actions"><button class="btn ghost" data-act="favorite" type="button" aria-pressed="${!!b.favorited}">${b.favorited ? '★ Favorited' : '☆ Favorite'}</button>${mine
         ? '<button class="btn ghost" data-act="edit" type="button">Edit</button><button class="btn ghost danger" data-act="delete" type="button">Delete</button>'
         : '<button class="btn ghost" data-act="copy" type="button">Copy to my builds</button>'}</div>
     </article>`;
@@ -53,6 +53,15 @@ $('list').addEventListener('click', async e => {
   const btn = e.target.closest('[data-act]'); if (!btn) return;
   const b = builds.find(x => x._id === btn.closest('.bcard').dataset.id);
   if (btn.dataset.act === 'edit') openEditor(b);
+  if (btn.dataset.act === 'favorite') {
+    btn.disabled = true;
+    try {
+      await Auth.api(`/api/builds/${b._id}/favorite`, { method: b.favorited ? 'DELETE' : 'PUT' });
+      b.favorited = !b.favorited;
+      if (mode === 'favorites' && !b.favorited) builds = builds.filter(x => x !== b);
+      drawList();
+    } catch (ex) { btn.disabled = false; alert(ex.message); }
+  }
   if (btn.dataset.act === 'delete' && confirm(`Delete “${b.name}”?`)) {
     try { await Auth.api('/api/builds/' + b._id, { method: 'DELETE' }); builds = builds.filter(x => x !== b); drawList(); }
     catch (ex) { alert(ex.message); }

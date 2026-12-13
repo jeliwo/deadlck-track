@@ -3,11 +3,12 @@ const mongoose = require('mongoose');
 // Passwords now live in Auth0, so no passwordHash here. A user is created automatically the first time
 // a valid Auth0 token reaches the server (see middleware/auth.js).
 const schema = new mongoose.Schema({
-  auth0Sub: { type: String, unique: true, sparse: true },   // Auth0 user id,   // Auth0 user id, e.g. "auth0|64f..." or "google-oauth2|1234"
+  auth0Sub: { type: String, unique: true, sparse: true },   // Auth0 user id, e.g. "auth0|64f..." or "google-oauth2|1234"
   accountId: {                                                  // the player's own Deadlock/Steam32 id ("claimed" profile)
     type: Number,
     validate: { validator: v => v == null || (Number.isInteger(v) && v > 0), message: 'accountId must be a positive integer' }
   },
+  favoriteBuilds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Build' }],
   createdAt: { type: Date, default: Date.now }
 });
 
