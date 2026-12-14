@@ -8,6 +8,8 @@ const schema = new mongoose.Schema({
     type: Number,
     validate: { validator: v => v == null || (Number.isInteger(v) && v > 0), message: 'accountId must be a positive integer' }
   },
+  mainHeroId: { type: Number, default: null },               // hero you compare others against
+  mainMatchId: { type: Number, default: null },              // optional pinned game for that hero (null = latest)
   favoriteBuilds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Build' }],
   createdAt: { type: Date, default: Date.now }
 });

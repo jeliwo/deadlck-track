@@ -16,7 +16,7 @@ function requireAuth(req, res, next) {
     if (err) return res.status(401).json({ error: 'Login required' });
     try {
       const sub = req.auth.payload.sub;
-      const user = await User.findOneAndUpdate({ auth0Sub: sub }, { $setOnInsert: { auth0Sub: sub } }, { upsert: true, new: true });
+      const user = await User.findOneAndUpdate({ auth0Sub: sub }, { $setOnInsert: { auth0Sub: sub } }, { upsert: true, returnDocument: 'after' });
       req.userId = String(user._id);
       next();
     } catch (e) { next(e); }

@@ -50,7 +50,7 @@ async function getSnapshot(accountId, { force = false } = {}) {
     const snapshot = await PlayerSnapshot.findOneAndUpdate(
       { accountId },
       { stats, heroStats, fetchedAt: new Date() },
-      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true }
     );
     return { snapshot, source: 'api' };
   } catch (err) {

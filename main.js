@@ -31,6 +31,12 @@ const Auth = {
 };
 Auth.ready = (async () => {
   try {
+    const qs = new URLSearchParams(location.search);
+    if (qs.get('error')) {                                   // Auth0 sent us back with an error: remember it so the login page can show it
+      Auth.error = qs.get('error_description') || qs.get('error');
+      console.error('Auth0:', Auth.error);
+      history.replaceState({}, '', location.pathname);
+    }
     Auth.client = await auth0.createAuth0Client({
       domain: AUTH0.domain, clientId: AUTH0.clientId, cacheLocation: 'localstorage',
       authorizationParams: { audience: AUTH0.audience, redirect_uri: location.origin + '/login.html' }
@@ -58,6 +64,7 @@ Auth.ready = (async () => {
     "Characters":'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>',
     "Items":'<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM12 12l8-4.5M12 12v9M12 12L4 7.5"/>',
     "Builds":'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.4 2.4-2.6-.6-.6-2.6z"/>',
+    "Favorites":'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3z"/>',
     "Ranks":'<path d="M6 20V10M12 20V4M18 20v-7"/>',
     "account":'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.5 18c1.5-2.2 3.2-3 5.5-3s4 .8 5.5 3"/>'
   };
@@ -73,6 +80,29 @@ Auth.ready = (async () => {
     if (v) location.href = 'player.html?name=' + encodeURIComponent(v);
   };
 })();
+
+/* instant tooltip: any element with data-tip="Title" (and optionally data-tip-sub="smaller line").
+   Used for item icons everywhere. It follows the cursor and appears immediately, unlike the browser's slow title="" tooltip. */
+const itip = document.createElement('div'); itip.id = 'itip'; document.body.appendChild(itip);
+let itipEl = null;
+function placeTip(x, y) {
+  const w = itip.offsetWidth, h = itip.offsetHeight;
+  itip.style.left = Math.max(8, Math.min(x + 16, innerWidth - w - 8)) + 'px';
+  itip.style.top  = (y + 20 + h > innerHeight ? y - h - 14 : y + 20) + 'px';          // flip above the cursor near the bottom edge
+}
+function hideTip() { itipEl = null; itip.style.display = 'none'; }
+document.addEventListener('pointerover', e => {
+  const el = e.target.closest?.('[data-tip]');
+  if (el === itipEl) return;
+  if (!el) return hideTip();
+  itipEl = el;
+  itip.replaceChildren(Object.assign(document.createElement('b'), { textContent: el.dataset.tip }));
+  if (el.dataset.tipSub) itip.append(Object.assign(document.createElement('small'), { textContent: el.dataset.tipSub }));
+  itip.style.display = 'block'; placeTip(e.clientX, e.clientY);
+});
+document.addEventListener('pointermove', e => { if (itipEl) placeTip(e.clientX, e.clientY); });
+document.addEventListener('pointerout', e => { if (!e.relatedTarget) hideTip(); });       // cursor left the window
+document.addEventListener('scroll', hideTip, true);
 
 /* tooltip: any element with data-item="<index into ITEMS>" */
 const tip = document.createElement('div'); tip.id = 'tooltip'; document.body.appendChild(tip);

@@ -12,9 +12,9 @@ let catFilter = '';
 /* same icon rule as the player page: your local artwork, else the API image, else text */
 function tile(id) {
   const it = items.get(id);
-  if (!it) return `<span class="it unknown" title="Item ${id}">?</span>`;
+  if (!it) return `<span class="it unknown" data-tip="Unknown item" data-tip-sub="id ${id}">?</span>`;
   const local = ITEM_IMG[slug(it.name)], src = local || it.img;
-  return `<span class="it ${cat(it.slot)}" title="${esc(it.name)}">${src ? `<img src="${esc(src)}" alt="${esc(it.name)}" loading="lazy" ${local && it.img ? `data-fallback="${esc(it.img)}"` : ''}>` : esc(it.name.slice(0, 2))}</span>`;
+  return `<span class="it ${cat(it.slot)}" data-tip="${esc(it.name)}" data-tip-sub="${esc([it.tier ? 'Tier ' + it.tier : '', it.cost ? it.cost.toLocaleString() + ' souls' : ''].filter(Boolean).join(' · '))}">${src ? `<img src="${esc(src)}" alt="${esc(it.name)}" loading="lazy" ${local && it.img ? `data-fallback="${esc(it.img)}"` : ''}>` : esc(it.name.slice(0, 2))}</span>`;
 }
 document.addEventListener('error', e => {
   const t = e.target;

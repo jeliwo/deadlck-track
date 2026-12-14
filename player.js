@@ -59,7 +59,7 @@ function itemSlots(ids, assets) {
 /* demo rows only: placeholder items from data.js */
 const demoSlots = b => Array.from({ length: 12 }, (_, i) => b[i] != null && ITEMS[b[i]]?.img
   ? `<span class="it" title="${esc(ITEMS[b[i]].name)}"><img src="${ITEMS[b[i]].img}" alt=""></span>` : '<span class="it empty"></span>').join('');
-const matchHTML = m => `<div class="mrow ${m.win ? 'win' : 'loss'}" ${m.id ? `data-match="${m.id}" tabindex="0" role="button" aria-label="Open match details"` : ''}>
+const matchHTML = m => `<div class="mrow ${m.win ? 'win' : 'loss'}" ${m.id ? `data-match="${m.id}" data-hero="${m.heroId}" tabindex="0" role="button" aria-label="Open match details"` : ''}>
   <div class="m-info"><div class="m-time">${m.ago} // ${m.dur}</div><div class="m-mode">${m.mode}</div><div class="m-kda">${m.kda}</div></div>
   <div class="m-hero"><img src="${cardSrc(m.hero)}" alt="${esc(m.hero)}" loading="lazy"></div>
   <div class="m-badge">${tierOfBadge(m.badge) ? `<img src="${badgeImg(tierOfBadge(m.badge))}" alt="" loading="lazy">` : ''}</div>
@@ -96,6 +96,7 @@ function drawMatches() {
     $('more-matches').onclick = () => { shownAll += 25; drawMatches(); };
   }
   hydrateRows(document.querySelectorAll('.mrow[data-match]'));
+  window.onMatchesDrawn?.();
 }
 $('hero-filter').onchange = drawMatches;
 $('mode-filter').onchange = drawMatches;
@@ -108,6 +109,35 @@ document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
 /* ---------- claim a profile + compare ----------
    Claiming saves a player's account id on YOUR user (PUT /api/auth/me). Compare then shows that claimed
    profile next to whoever you are viewing (GET /api/compare). Any account id can be claimed. */
+/* ★ Favorite button next to the claim button (needs a login) */
+async function setupFavorite(viewedId) {
+  const btn = $('fav-btn');
+  btn.hidden = false; btn.onclick = null;
+  await Auth.ready;
+  if (!Auth.token) {
+    btn.textContent = '☆ Log in to favorite';
+    btn.onclick = () => Auth.login('player.html' + location.search);
+    return;
+  }
+  let fav = null;
+  try { fav = (await Auth.api('/api/favorites')).find(f => String(f.accountId) === String(viewedId)) || null; }
+  catch (ex) {                                           // show the problem instead of hiding the button
+    console.error('Favorites unavailable:', ex);
+    btn.textContent = '☆ Favorites unavailable'; btn.title = ex.message; btn.disabled = true;
+    return;
+  }
+  const paint = () => { btn.textContent = fav ? '★ Favorited' : '☆ Favorite'; btn.disabled = false; };
+  paint();
+  btn.onclick = async () => {
+    btn.disabled = true;
+    try {
+      if (fav) { await Auth.api('/api/favorites/' + fav._id, { method: 'DELETE' }); fav = null; }
+      else fav = await Auth.api('/api/favorites', { method: 'POST', body: { accountId: viewedId } });
+    } catch (ex) { alert(ex.message); }
+    paint();
+  };
+}
+
 async function setupClaim(viewedId) {
   claim.onclick = cmp.onclick = null;
   await Auth.ready;
@@ -171,6 +201,7 @@ async function loadCompare(meId, themId) {
     panel.innerHTML = `<div class="cmp-row"><span></span><span>${esc(youName)} (you)</span><span>${esc(themName)}</span></div>` +
       rows.map(([l, a, b, rule, fmt]) => `<div class="cmp-row"><span>${l}</span>${cell(a, b, rule, fmt)}${cell(b, a, rule, fmt)}</div>`).join('') +
       '<div class="cmp-note">Normal-mode stats, all time. Green = better.</div>';
+    window.onProfileCompared?.(panel, meId, themId, `${youName} (you)`, themName);
     return true;
   } catch (ex) {
     panel.innerHTML = `<div class="cmp-note">Could not compare: ${esc(ex.message)}</div>`;
@@ -188,10 +219,12 @@ function loadItemAssets() {
 /* icon: your local artwork first, the API's image if you don't have that item, else a text tile */
 function itemIcon(id, assets) {
   const it = assets?.get(id);
-  if (!it) return `<span class="it unknown" title="Item ${id}">?</span>`;
+  if (!it) return `<span class="it unknown" data-tip="Unknown item" data-tip-sub="id ${id}">?</span>`;
   const local = ITEM_IMG[slug(it.name)];
   const src = local || it.img;
-  return `<span class="it ${SLOT_CLASS(it.slot)} t${it.tier}" title="${esc(it.name)}">${src
+  const cls = SLOT_CLASS(it.slot);
+  const sub = [it.tier ? `Tier ${it.tier}` : '', cls ? cls[0].toUpperCase() + cls.slice(1) : '', it.cost ? it.cost.toLocaleString() + ' souls' : ''].filter(Boolean).join(' · ');
+  return `<span class="it ${cls} t${it.tier}" data-tip="${esc(it.name)}" data-tip-sub="${esc(sub)}">${src
     ? `<img src="${esc(src)}" alt="${esc(it.name)}" loading="lazy" ${local && it.img ? `data-fallback="${esc(it.img)}"` : ''}>`
     : esc(it.name.slice(0, 2))}</span>`;
 }
@@ -249,6 +282,7 @@ async function openMatch(id) {
       get(`/api/players/lookup?ids=${m.players.map(p => p.accountId).join(',')}`).catch(() => [])
     ]);
     modal.innerHTML = matchModalHTML(m, assets, new Map(people.map(x => [x.accountId, x])), id);
+    window.onMatchOpened?.(m);
     modal.querySelector('.mm-close').onclick = closeMatch;
     modal.querySelector('.mm-copy').onclick = e => {
       navigator.clipboard?.writeText(shareLink(id)); e.currentTarget.lastChild.textContent = ' Copied!';
@@ -268,12 +302,12 @@ function matchModalHTML(m, assets, people, id) {
   const myTeam = (m.players.find(p => String(p.accountId) === String(PROFILE_ID)) || { team: 0 }).team;
   const teams = [myTeam, 1 - myTeam];                       // the profile's own team is listed first
   const head = '<div class="mm-cols"><span></span><span>Rank</span><span>K</span><span>D</span><span>A</span><span>Souls</span><span>Souls/Min</span><span>Damage</span><span>Obj. Dmg</span><span>Healing</span><span>Items</span><span>KP%</span><span>Accuracy</span><span>HS%</span></div>';
-  const row = p => {
+  const row = (p, i) => {
     const who = people.get(p.accountId) || {};
     const hero = (CURRENT_HEROES[p.heroId] || `Hero ${p.heroId}`);
     const tier = tierOfBadge(who.badge);
-    return `<div class="mm-row ${String(p.accountId) === String(PROFILE_ID) ? 'me' : ''}">
-      <span class="mm-player"><img class="mm-hero" src="${cardSrc(hero)}" alt="${esc(hero)}"><b title="${esc(who.name || 'Account ' + p.accountId)}">${esc(who.name || 'Account ' + p.accountId)}</b>${p.items.length ? `<button class="mm-save" type="button" data-acct="${p.accountId}" title="Save this build to your builds">Save build</button>` : ''}</span>
+    return `<div data-acct="${p.accountId}" class="mm-row ${i % 2 ? 'alt' : ''} ${String(p.accountId) === String(PROFILE_ID) ? 'me' : ''}">
+      <span class="mm-player"><img class="mm-hero" src="img/heroes/${heroSlug(hero)}.png" data-fallback="${cardSrc(hero)}" alt="${esc(hero)}"><b title="${esc(who.name || 'Account ' + p.accountId)}">${esc(who.name || 'Account ' + p.accountId)}</b>${p.items.length ? `<button class="mm-save" type="button" data-acct="${p.accountId}" title="Save this build to your builds">Save build</button>` : ''}</span>
       <span>${tier ? `<img class="mm-rank" src="${badgeImg(tier)}" alt="${RANK_NAMES[tier]}" title="${RANK_NAMES[tier]} ${who.subrank || ''}">` : ''}</span>
       <span>${p.kills}</span><span>${p.deaths}</span><span>${p.assists}</span>
       <span>${kfmt(p.souls)}</span><span>${kfmt(p.soulsPerMin)}</span><span>${kfmt(p.damage)}</span><span>${kfmt(p.objDamage)}</span><span>${kfmt(p.healing)}</span>
@@ -293,7 +327,7 @@ function matchModalHTML(m, assets, people, id) {
       </div>
     </div>
     <div class="mm-scroll">${teams.map(t => `
-      <div class="mm-team"><div class="mm-teamname" style="color:${TEAM_COLOR[t]}">${m.teamNames[t]}</div>${head}
+      <div class="mm-team t${t}"><div class="mm-teamname" style="color:${TEAM_COLOR[t]}">${m.teamNames[t]}</div>${head}
       ${m.players.filter(p => p.team === t).sort((a, b) => b.souls - a.souls).map(row).join('')}</div>`).join('')}
     </div>
   </div>`;
@@ -322,8 +356,8 @@ modal.addEventListener('click', async e => {
 });
 
 /* click (or Enter) on a match row opens its detail */
-document.addEventListener('click', e => { const r = e.target.closest('.mrow[data-match]'); if (r) openMatch(Number(r.dataset.match)); });
-document.addEventListener('keydown', e => { if (e.key === 'Enter') { const r = e.target.closest?.('.mrow[data-match]'); if (r) openMatch(Number(r.dataset.match)); } });
+document.addEventListener('click', e => { if (e.target.closest('.row-vs')) return; const r = e.target.closest('.mrow[data-match]'); if (r) openMatch(Number(r.dataset.match)); });
+document.addEventListener('keydown', e => { if (e.key === 'Enter') { if (e.target.closest?.('.row-vs')) return; const r = e.target.closest?.('.mrow[data-match]'); if (r) openMatch(Number(r.dataset.match)); } });
 
 /* ---------- demo data (shown only when the page is opened with no ?name= / ?id=) ---------- */
 const MATCH_HEROES = ['Violet', 'Violet', 'Lash', 'Celeste'];
@@ -359,6 +393,7 @@ async function loadPlayer() {
 
   setStatus('Loading…');
   setupClaim(id);
+  setupFavorite(id);
   const [snap, heroStats, history, rank, steam, heroList] = await Promise.allSettled([
     get(`/api/players/${id}`), get(`/api/players/${id}/hero-stats`), get(`/api/players/${id}/match-history`),
     get(`/api/players/${id}/rank`), get(`/api/players/${id}/steam`), get('/api/assets/heroes')
@@ -381,7 +416,7 @@ async function loadPlayer() {
   const matches = (val(history) || []).slice().sort((a, b) => b.start_time - a.start_time).map(m => {
     const mins = Math.max(1, m.match_duration_s / 60);
     return {
-      id: m.match_id, badge: m.ranked_display_badge, win: m.player_match_outcome === 1, mode: modeName(m), ago: ago(m.start_time), dur: mmss(m.match_duration_s),
+      id: m.match_id, heroId: m.hero_id, badge: m.ranked_display_badge, win: m.player_match_outcome === 1, mode: modeName(m), ago: ago(m.start_time), dur: mmss(m.match_duration_s),
       kda: `${m.player_kills} / ${m.player_deaths} / ${m.player_assists}`, ratio: `${ratio(m.player_kills, m.player_deaths, m.player_assists)} KDA`,
       cs: `${m.last_hits} CS (${(m.last_hits / mins).toFixed(1)}/m)`, hero: hn(m.hero_id), _mode: modeName(m)
     };

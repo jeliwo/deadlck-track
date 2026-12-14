@@ -34,3 +34,4 @@ Auth.ready.then(() => {
   if (Auth.token && Auth.user) showAccount();
   else if (params.get('mode') === 'register') Auth.signup(next);   // old "register" links still work
 });
+Auth.ready.then(() => { if (Auth.error) $('auth-error').textContent = Auth.error; });

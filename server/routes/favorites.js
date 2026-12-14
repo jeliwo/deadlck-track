@@ -22,7 +22,7 @@ router.get('/', wrap(async (req, res) => {
 router.put('/:id', wrap(async (req, res) => {
   const update = {};
   for (const k of ['nickname', 'notes']) if (req.body && k in req.body) update[k] = req.body[k];
-  const fav = await Favorite.findOneAndUpdate({ _id: req.params.id, userId: req.userId }, update, { new: true, runValidators: true });
+  const fav = await Favorite.findOneAndUpdate({ _id: req.params.id, userId: req.userId }, update, { returnDocument: 'after', runValidators: true });
   if (!fav) return res.status(404).json({ error: 'Favorite not found' });
   res.json(fav);
 }));
